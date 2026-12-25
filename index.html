@@ -59,7 +59,7 @@
   </div>
 <script>
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
-let W,H,DPR,cam=0,started=false,won=false,last=0,time=0,shake=0;
+let W,H,DPR,cam=0,started=false,won=false,last=0,time=0,shake=0,falls=0;
 const worldH=8200, gravity=2200;
 const keys={left:false,right:false,jump:false};
 const player={x:500,y:650,vx:0,vy:0,w:30,h:42,on:false,coyote:0,buf:0,alive:true,trail:[]};
@@ -69,19 +69,22 @@ addEventListener('resize',resize);resize();
 function seeded(a){let x=Math.sin(a*999.91)*43758.5453;return x-Math.floor(x)}
 function build(){
   platforms.length=0;thorns.length=0;crystals.length=0;
-  platforms.push({x:330,y:790,w:340,h:24});
-  let y=790;
+  platforms.push({x:300,y:790,w:400,h:24});
+  platforms.push({x:410,y:710,w:180,h:18});
+  platforms.push({x:650,y:645,w:220,h:18});
+  let y=645;
   for(let i=0;i<58;i++){y+=Math.floor(105+seeded(i)*45);let w=Math.max(100,260-i*2.2+seeded(i+80)*100);let cx=120+seeded(i+7)*(760-w);platforms.push({x:cx,y,w,h:18+i%3});if(i>4&&i%4===0)crystals.push({x:cx+w*.5,y:y-28,t:i});if(i>8&&i%3===0){let tx=cx+seeded(i+20)*(w-36);thorns.push({x:tx,y:y-18,w:35,h:18})}}
+  platforms.push({x:170,y:worldH-250,w:660,h:34});
 }
 build();
-function reset(){player.x=500;player.y=700;player.vx=player.vy=0;player.alive=true;player.trail=[];cam=0;won=false;shake=0}
+function reset(){player.x=485;player.y=748;player.vx=player.vy=0;player.alive=true;player.on=true;player.coyote=.1;player.buf=0;player.trail=[];cam=0;won=false;shake=0;falls++}
 const overlay=document.getElementById('overlay'),startBtn=document.getElementById('start');
 startBtn.onclick=()=>{overlay.classList.add('hide');started=true;reset()};
 addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','KeyA','KeyD','KeyW','Space'].includes(e.code))e.prevent; if(e.code==='ArrowLeft'||e.code==='KeyA')keys.left=true;if(e.code==='ArrowRight'||e.code==='KeyD')keys.right=true;if(e.code==='ArrowUp'||e.code==='KeyW'||e.code==='Space'){keys.jump=true;player.buf=.12}if(!started&&!overlay.classList.contains('hide')){};if(e.code==='Enter'&&overlay.classList.contains('hide')===false)startBtn.click()});
 addEventListener('keyup',e=>{if(e.code==='ArrowLeft'||e.code==='KeyA')keys.left=false;if(e.code==='ArrowRight'||e.code==='KeyD')keys.right=false;if(e.code==='ArrowUp'||e.code==='KeyW'||e.code==='Space')keys.jump=false});
 document.querySelectorAll('.key').forEach(el=>{const k=el.dataset.key;const down=e=>{e.preventDefault();el.classList.add('on');keys[k]=true;if(k==='jump')player.buf=.12};const up=e=>{e.preventDefault();el.classList.remove('on');keys[k]=false};el.addEventListener('pointerdown',down);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('pointerleave',up)});
 function rects(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
-function die(){if(!player.alive)return;player.alive=false;shake=18;overlay.classList.remove('hide');document.getElementById('kicker').textContent='YOU LOST THE WAY';document.getElementById('title').innerHTML='FALLEN';document.getElementById('subtitle').textContent='No checkpoints. No shortcuts. Start again from the surface.';startBtn.textContent='TRY AGAIN'}
+function die(){if(!player.alive)return;player.alive=false;shake=18;overlay.classList.remove('hide');document.getElementById('kicker').textContent=`ATTEMPT ${falls} · NO CHECKPOINTS`;document.getElementById('title').innerHTML='FALLEN';document.getElementById('subtitle').textContent='The abyss takes no prisoners. Start again from the surface.';startBtn.textContent='TRY AGAIN'}
 function finish(){won=true;overlay.classList.remove('hide');document.getElementById('kicker').textContent='DEPTH REACHED';document.getElementById('title').innerHTML='THE BOTTOM';document.getElementById('subtitle').textContent=`You fell ${Math.floor((player.y-650)/10)} meters. The abyss remembers every jump.`;startBtn.textContent='FALL AGAIN'}
 function update(dt){
   if(!started||!player.alive||won)return;
@@ -96,7 +99,7 @@ function update(dt){
   if(player.on)player.coyote=.1;else player.coyote-=dt;
   for(const t of thorns){if(rects(player,{x:t.x,y:t.y,w:t.w,h:t.h}))die()}
   for(let i=crystals.length-1;i>=0;i--){let c=crystals[i];if(Math.hypot(player.x+15-c.x,player.y+20-c.y)<38){crystals.splice(i,1);shake=4}}
-  if(player.y>worldH-250){finish();return}
+  if(player.y>worldH-210){finish();return}
   player.trail.unshift({x:player.x+15,y:player.y+21});if(player.trail.length>12)player.trail.pop();
   const target=Math.max(0,player.y-H*.38);cam+=(target-cam)*Math.min(1,dt*4);
 }
