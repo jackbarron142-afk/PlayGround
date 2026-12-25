@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+  <title>THE LONG FALL</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { width:100%; height:100%; margin:0; overflow:hidden; background:#090b16; }
+    body { font-family:Impact,"Arial Black",system-ui,sans-serif; }
+    canvas { position:fixed; inset:0; width:100%; height:100%; image-rendering:auto; }
+    .hud { position:fixed; inset:0; pointer-events:none; z-index:2; }
+    .brand { position:absolute; left:28px; top:22px; color:#f5f2dc; letter-spacing:.12em; font-size:14px; text-shadow:0 2px 8px #000; }
+    .brand b { color:#ff5b45; }
+    .depth { position:absolute; right:28px; top:18px; text-align:right; color:#f5f2dc; }
+    .depth small { display:block; font-family:system-ui,sans-serif; font-size:10px; letter-spacing:.24em; opacity:.65; }
+    .depth strong { font-size:32px; line-height:1; }
+    .progress { position:absolute; right:29px; top:58px; width:5px; height:150px; border-radius:4px; background:#ffffff20; overflow:hidden; }
+    .progress i { display:block; width:100%; height:0%; bottom:0; position:absolute; background:#ff6551; box-shadow:0 0 12px #ff6551; }
+    .tip { position:absolute; left:50%; bottom:27px; transform:translateX(-50%); color:#fff; background:#080916aa; border:1px solid #ffffff18; border-radius:20px; padding:8px 15px; font:700 11px system-ui,sans-serif; letter-spacing:.12em; white-space:nowrap; opacity:.9; }
+    .controls { position:fixed; z-index:4; inset:0; pointer-events:none; }
+    .pad { position:absolute; bottom:max(22px,env(safe-area-inset-bottom)); width:132px; height:76px; display:flex; gap:12px; pointer-events:auto; opacity:.8; }
+    .pad.left { left:max(18px,env(safe-area-inset-left)); }
+    .pad.right { right:max(18px,env(safe-area-inset-right)); justify-content:flex-end; }
+    .key { width:60px; height:60px; border:2px solid #ffffff36; border-radius:50%; background:#111426a8; backdrop-filter:blur(4px); color:white; display:grid; place-items:center; font:900 20px system-ui,sans-serif; touch-action:none; user-select:none; }
+    .key:active,.key.on { background:#ff5b45cc; border-color:#fff8; transform:scale(.94); }
+    .jump { width:72px; height:72px; border-radius:50%; }
+    .overlay { position:absolute; z-index:5; inset:0; display:flex; align-items:center; justify-content:center; background:#090b16b5; backdrop-filter:blur(8px); }
+    .overlay.hide { display:none; }
+    .card { text-align:center; max-width:620px; padding:28px; }
+    .kicker { color:#ff6551; letter-spacing:.32em; font:900 12px system-ui,sans-serif; }
+    h1 { margin:8px 0 12px; font-size:clamp(48px,9vw,92px); line-height:.82; letter-spacing:-.055em; color:#f7f3df; text-shadow:0 8px 30px #000; }
+    .subtitle { margin:0 auto 24px; max-width:440px; font:700 14px/1.6 system-ui,sans-serif; color:#cccbd5; }
+    .start { pointer-events:auto; border:0; border-radius:999px; padding:16px 29px; background:#ff604b; color:#fff; font:900 13px system-ui,sans-serif; letter-spacing:.16em; cursor:pointer; box-shadow:0 10px 30px #ff604b38; }
+    .start:hover { background:#ff755f; transform:translateY(-1px); }
+    @media (hover:hover) and (pointer:fine) { .controls { display:none; } }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div class="hud">
+    <div class="brand"><b>///</b> THE LONG FALL</div>
+    <div class="depth"><small>DEPTH</small><strong id="depth">0m</strong></div>
+    <div class="progress"><i id="bar"></i></div>
+    <div class="tip" id="tip">HOLD → TO DESCEND</div>
+  </div>
+  <div class="controls">
+    <div class="pad left"><div class="key" data-key="left">←</div><div class="key" data-key="right">→</div></div>
+    <div class="pad right"><div class="key jump" data-key="jump">↑</div></div>
+  </div>
+  <div class="overlay" id="overlay">
+    <div class="card">
+      <div class="kicker" id="kicker">NO SAVE POINTS. NO SECOND CHANCE.</div>
+      <h1 id="title">THE<br>LONG FALL</h1>
+      <p class="subtitle" id="subtitle">Keep moving downward. The platforms get narrower, the thorns get meaner, and every mistake sends you back to the top.</p>
+      <button class="start" id="start">BEGIN THE FALL</button>
+    </div>
+  </div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W,H,DPR,cam=0,started=false,won=false,last=0,time=0,shake=0;
+const worldH=8200, gravity=2200;
+const keys={left:false,right:false,jump:false};
+const player={x:500,y:650,vx:0,vy:0,w:30,h:42,on:false,coyote:0,buf:0,alive:true,trail:[]};
+const platforms=[],thorns=[],crystals=[];
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(DPR,0,0,DPR,0,0)}
+addEventListener('resize',resize);resize();
+function seeded(a){let x=Math.sin(a*999.91)*43758.5453;return x-Math.floor(x)}
+function build(){
+  platforms.length=0;thorns.length=0;crystals.length=0;
+  platforms.push({x:330,y:790,w:340,h:24});
+  let y=790;
+  for(let i=0;i<58;i++){y+=Math.floor(105+seeded(i)*45);let w=Math.max(100,260-i*2.2+seeded(i+80)*100);let cx=120+seeded(i+7)*(760-w);platforms.push({x:cx,y,w,h:18+i%3});if(i>4&&i%4===0)crystals.push({x:cx+w*.5,y:y-28,t:i});if(i>8&&i%3===0){let tx=cx+seeded(i+20)*(w-36);thorns.push({x:tx,y:y-18,w:35,h:18})}}
+}
+build();
+function reset(){player.x=500;player.y=700;player.vx=player.vy=0;player.alive=true;player.trail=[];cam=0;won=false;shake=0}
+const overlay=document.getElementById('overlay'),startBtn=document.getElementById('start');
+startBtn.onclick=()=>{overlay.classList.add('hide');started=true;reset()};
+addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','KeyA','KeyD','KeyW','Space'].includes(e.code))e.prevent; if(e.code==='ArrowLeft'||e.code==='KeyA')keys.left=true;if(e.code==='ArrowRight'||e.code==='KeyD')keys.right=true;if(e.code==='ArrowUp'||e.code==='KeyW'||e.code==='Space'){keys.jump=true;player.buf=.12}if(!started&&!overlay.classList.contains('hide')){};if(e.code==='Enter'&&overlay.classList.contains('hide')===false)startBtn.click()});
+addEventListener('keyup',e=>{if(e.code==='ArrowLeft'||e.code==='KeyA')keys.left=false;if(e.code==='ArrowRight'||e.code==='KeyD')keys.right=false;if(e.code==='ArrowUp'||e.code==='KeyW'||e.code==='Space')keys.jump=false});
+document.querySelectorAll('.key').forEach(el=>{const k=el.dataset.key;const down=e=>{e.preventDefault();el.classList.add('on');keys[k]=true;if(k==='jump')player.buf=.12};const up=e=>{e.preventDefault();el.classList.remove('on');keys[k]=false};el.addEventListener('pointerdown',down);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('pointerleave',up)});
+function rects(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+function die(){if(!player.alive)return;player.alive=false;shake=18;overlay.classList.remove('hide');document.getElementById('kicker').textContent='YOU LOST THE WAY';document.getElementById('title').innerHTML='FALLEN';document.getElementById('subtitle').textContent='No checkpoints. No shortcuts. Start again from the surface.';startBtn.textContent='TRY AGAIN'}
+function finish(){won=true;overlay.classList.remove('hide');document.getElementById('kicker').textContent='DEPTH REACHED';document.getElementById('title').innerHTML='THE BOTTOM';document.getElementById('subtitle').textContent=`You fell ${Math.floor((player.y-650)/10)} meters. The abyss remembers every jump.`;startBtn.textContent='FALL AGAIN'}
+function update(dt){
+  if(!started||!player.alive||won)return;
+  time+=dt;player.buf-=dt;player.coyote-=dt;
+  const ax=(keys.right?1:0)-(keys.left?1:0);const target=ax*290;player.vx+=(target-player.vx)*Math.min(1,dt*(player.on?14:7));if(ax===0)player.vx*=Math.pow(.05,dt);
+  if(player.buf>0&&player.coyote>0){player.vy=-690;player.on=false;player.coyote=0;player.buf=0}
+  if(!keys.jump&&player.vy<-250)player.vy+=1800*dt;player.vy+=gravity*dt;
+  player.x+=player.vx*dt;player.y+=player.vy*dt;
+  if(player.x<24) {player.x=24;player.vx=0} if(player.x+player.w>976){player.x=976-player.w;player.vx=0}
+  player.on=false;
+  for(const p of platforms){if(player.vy>=0&&player.x+player.w>p.x+4&&player.x<p.x+p.w-4&&player.y+player.h>=p.y&&player.y+player.h-p.vy*dt<=p.y+5){player.y=p.y-player.h;player.vy=0;player.on=true}}
+  if(player.on)player.coyote=.1;else player.coyote-=dt;
+  for(const t of thorns){if(rects(player,{x:t.x,y:t.y,w:t.w,h:t.h}))die()}
+  for(let i=crystals.length-1;i>=0;i--){let c=crystals[i];if(Math.hypot(player.x+15-c.x,player.y+20-c.y)<38){crystals.splice(i,1);shake=4}}
+  if(player.y>worldH-250){finish();return}
+  player.trail.unshift({x:player.x+15,y:player.y+21});if(player.trail.length>12)player.trail.pop();
+  const target=Math.max(0,player.y-H*.38);cam+=(target-cam)*Math.min(1,dt*4);
+}
+function polygon(x,y,w,h,color){ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x+w*.5,y);ctx.lineTo(x+w,y+h);ctx.lineTo(x,y+h);ctx.closePath();ctx.fill()}
+function draw(){
+  const sx=(Math.random()-.5)*shake;shake*=.88;ctx.save();ctx.translate(sx,0);
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#15172b');g.addColorStop(.5,'#0d1020');g.addColorStop(1,'#080912');ctx.fillStyle=g;ctx.fillRect(-20,-20,W+40,H+40);
+  ctx.save();ctx.translate((W-1000)/2,0);ctx.translate(0,-cam);
+  // background shafts
+  ctx.globalAlpha=.12;ctx.fillStyle='#7980a8';for(let i=0;i<9;i++){let x=i*125+seeded(i)*40;ctx.fillRect(x,0,2,worldH)}ctx.globalAlpha=1;
+  // distant bands
+  for(let y=1200;y<worldH;y+=1500){ctx.fillStyle='#ffffff05';ctx.fillRect(0,y,1000,6)}
+  // finish glow
+  if(worldH-cam<1800){let gy=worldH-190;let grd=ctx.createRadialGradient(500,gy,20,500,gy,260);grd.addColorStop(0,'#ff6a4e55');grd.addColorStop(1,'#ff6a4e00');ctx.fillStyle=grd;ctx.fillRect(240,gy-260,520,520)}
+  // platforms
+  for(const p of platforms){if(p.y-cam<-100||p.y-cam>H+100)continue;ctx.fillStyle='#1d2138';ctx.fillRect(p.x,p.y,p.w,p.h);ctx.fillStyle='#eef0d7';ctx.fillRect(p.x,p.y,p.w,5);ctx.fillStyle='#ff604d';ctx.fillRect(p.x,p.y+5,Math.min(p.w,28),4);ctx.fillStyle='#090b16';ctx.fillRect(p.x+12,p.y+p.h,p.w-24,7)}
+  // thorns
+  for(const t of thorns){if(t.y-cam<-100||t.y-cam>H+100)continue;ctx.fillStyle='#b9c0a1';for(let x=t.x;x<t.x+t.w;x+=12)polygon(x,t.y,13,t.h,'#f06a57')}
+  // crystals
+  for(const c of crystals){if(c.y-cam<-100||c.y-cam>H+100)continue;ctx.shadowBlur=18;ctx.shadowColor='#86e1d1';polygon(c.x-8,c.y,16,24,'#79d9ca');ctx.shadowBlur=0}
+  // player trail
+  if(player.alive){ctx.globalAlpha=.12;ctx.fillStyle='#ff604b';for(let i=0;i<player.trail.length;i+=2){let p=player.trail[i];ctx.beginPath();ctx.arc(p.x,p.y,16-i*.7,0,7);ctx.fill()}ctx.globalAlpha=1}
+  // player
+  if(player.alive){ctx.save();ctx.translate(player.x+player.w/2,player.y+player.h/2);ctx.rotate(player.vx*.0008);ctx.fillStyle='#f2efdc';ctx.fillRect(-15,-21,30,42);ctx.fillStyle='#ff604b';ctx.fillRect(-15,-21,30,8);ctx.fillStyle='#171827';ctx.fillRect(-8,-7,5,5);ctx.fillRect(4,-7,5,5);ctx.restore()}
+  ctx.restore();
+  ctx.restore();
+  document.getElementById('depth').textContent=Math.floor(Math.max(0,player.y-650)/10)+'m';document.getElementById('bar').style.height=Math.min(100,Math.max(0,(player.y-650)/(worldH-650)*100))+'%';
+}
+function loop(t){let dt=Math.min(.033,(t-last)/1000||0);last=t;update(dt);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
