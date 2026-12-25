@@ -32,6 +32,9 @@
     .kicker { color:#ff6551; letter-spacing:.32em; font:900 12px system-ui,sans-serif; }
     h1 { margin:8px 0 12px; font-size:clamp(48px,9vw,92px); line-height:.82; letter-spacing:-.055em; color:#f7f3df; text-shadow:0 8px 30px #000; }
     .subtitle { margin:0 auto 24px; max-width:440px; font:700 14px/1.6 system-ui,sans-serif; color:#cccbd5; }
+    .difficulty { display:flex; justify-content:center; gap:7px; margin:18px 0 22px; }
+    .difficulty button { pointer-events:auto; border:1px solid #ffffff22; border-radius:999px; padding:9px 12px; background:#111426aa; color:#aaaabd; font:900 10px system-ui,sans-serif; letter-spacing:.09em; cursor:pointer; }
+    .difficulty button.active { background:#ff604b; border-color:#ff604b; color:white; }
     .start { pointer-events:auto; border:0; border-radius:999px; padding:16px 29px; background:#ff604b; color:#fff; font:900 13px system-ui,sans-serif; letter-spacing:.16em; cursor:pointer; box-shadow:0 10px 30px #ff604b38; }
     .start:hover { background:#ff755f; transform:translateY(-1px); }
     @media (hover:hover) and (pointer:fine) { .controls { display:none; } }
@@ -53,14 +56,22 @@
     <div class="card">
       <div class="kicker" id="kicker">NO SAVE POINTS. NO SECOND CHANCE.</div>
       <h1 id="title">THE<br>LONG FALL</h1>
-      <p class="subtitle" id="subtitle">Keep moving downward. The platforms get narrower, the thorns get meaner, and every mistake sends you back to the top.</p>
+      <p class="subtitle" id="subtitle">50 stages. No save points. Every mistake sends you back to the surface.</p>
+      <div class="difficulty" id="difficulty">
+        <button data-difficulty="easy">EASY</button>
+        <button class="active" data-difficulty="normal">NORMAL</button>
+        <button data-difficulty="hard">HARD</button>
+        <button data-difficulty="insane">INSANE</button>
+      </div>
       <button class="start" id="start">BEGIN THE FALL</button>
     </div>
   </div>
 <script>
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
-let W,H,DPR,cam=0,started=false,won=false,last=0,time=0,shake=0,falls=0;
-const worldH=8200, gravity=2200;
+let W,H,DPR,cam=0,started=false,won=false,last=0,time=0,shake=0,falls=0,difficulty='normal',stage=1;
+let worldH=8200;
+const gravity=2200;
+const modeMods={easy:{width:70,spacing:-18,thorn:.035,gravity:.92},normal:{width:30,spacing:0,thorn:.08,gravity:1},hard:{width:-15,spacing:16,thorn:.13,gravity:1.07},insane:{width:-45,spacing:28,thorn:.18,gravity:1.15}};
 const keys={left:false,right:false,jump:false};
 const player={x:500,y:650,vx:0,vy:0,w:30,h:42,on:false,coyote:0,buf:0,alive:true,trail:[]};
 const platforms=[],thorns=[],crystals=[];
@@ -72,15 +83,27 @@ function build(){
   platforms.push({x:300,y:790,w:400,h:24});
   platforms.push({x:410,y:710,w:180,h:18});
   platforms.push({x:650,y:645,w:220,h:18});
+  const m=modeMods[difficulty];
   let y=645;
-  for(let i=0;i<58;i++){y+=Math.floor(105+seeded(i)*45);let w=Math.max(100,260-i*2.2+seeded(i+80)*100);let cx=120+seeded(i+7)*(760-w);platforms.push({x:cx,y,w,h:18+i%3});if(i>4&&i%4===0)crystals.push({x:cx+w*.5,y:y-28,t:i});if(i>8&&i%3===0){let tx=cx+seeded(i+20)*(w-36);thorns.push({x:tx,y:y-18,w:35,h:18})}}
-  platforms.push({x:170,y:worldH-250,w:660,h:34});
+  for(let i=0;i<58;i++){
+    const stageIndex=Math.min(50,Math.floor(i/58*50)+1);
+    y+=Math.floor(105+m.spacing+seeded(i)*45);
+    let w=Math.max(82,260-i*.55+seeded(i+80)*100+m.width);
+    let cx=120+seeded(i+7)*(760-w);
+    platforms.push({x:cx,y,w,h:18+i%3,stage:stageIndex});
+    if(i>4&&i%4===0)crystals.push({x:cx+w*.5,y:y-28,t:i});
+    const thornChance=m.thorn+(stageIndex/50)*.08;
+    if(i>8&&seeded(i+21)<thornChance){let tx=cx+seeded(i+20)*(w-36);thorns.push({x:tx,y:y-18,w:35,h:18})}
+  }
+  worldH=y+500;
+  platforms.push({x:170,y:worldH-250,w:660,h:34,stage:50});
 }
 build();
-function reset(){player.x=485;player.y=748;player.vx=player.vy=0;player.alive=true;player.on=true;player.coyote=.1;player.buf=0;player.trail=[];cam=0;won=false;shake=0;falls++}
+function reset(){player.x=485;player.y=748;player.vx=player.vy=0;player.alive=true;player.on=true;player.coyote=.1;player.buf=0;player.trail=[];cam=0;won=false;shake=0;stage=1;falls++}
 const overlay=document.getElementById('overlay'),startBtn=document.getElementById('start');
-startBtn.onclick=()=>{overlay.classList.add('hide');started=true;reset()};
-addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','KeyA','KeyD','KeyW','Space'].includes(e.code))e.prevent; if(e.code==='ArrowLeft'||e.code==='KeyA')keys.left=true;if(e.code==='ArrowRight'||e.code==='KeyD')keys.right=true;if(e.code==='ArrowUp'||e.code==='KeyW'||e.code==='Space'){keys.jump=true;player.buf=.12}if(!started&&!overlay.classList.contains('hide')){};if(e.code==='Enter'&&overlay.classList.contains('hide')===false)startBtn.click()});
+startBtn.onclick=()=>{overlay.classList.add('hide');started=true;build();reset()};
+document.querySelectorAll('.difficulty button').forEach(button=>button.onclick=()=>{difficulty=button.dataset.difficulty;document.querySelectorAll('.difficulty button').forEach(b=>b.classList.toggle('active',b===button));build()});
+addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','KeyA','KeyD','KeyW','Space'].includes(e.code))e.preventDefault();if(e.code==='ArrowLeft'||e.code==='KeyA')keys.left=true;if(e.code==='ArrowRight'||e.code==='KeyD')keys.right=true;if(e.code==='ArrowUp'||e.code==='KeyW'||e.code==='Space'){keys.jump=true;player.buf=.12}if(e.code==='Enter'&&!overlay.classList.contains('hide'))startBtn.click()});
 addEventListener('keyup',e=>{if(e.code==='ArrowLeft'||e.code==='KeyA')keys.left=false;if(e.code==='ArrowRight'||e.code==='KeyD')keys.right=false;if(e.code==='ArrowUp'||e.code==='KeyW'||e.code==='Space')keys.jump=false});
 document.querySelectorAll('.key').forEach(el=>{const k=el.dataset.key;const down=e=>{e.preventDefault();el.classList.add('on');keys[k]=true;if(k==='jump')player.buf=.12};const up=e=>{e.preventDefault();el.classList.remove('on');keys[k]=false};el.addEventListener('pointerdown',down);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('pointerleave',up)});
 function rects(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
@@ -91,17 +114,18 @@ function update(dt){
   time+=dt;player.buf-=dt;player.coyote-=dt;
   const ax=(keys.right?1:0)-(keys.left?1:0);const target=ax*290;player.vx+=(target-player.vx)*Math.min(1,dt*(player.on?14:7));if(ax===0)player.vx*=Math.pow(.05,dt);
   if(player.buf>0&&player.coyote>0){player.vy=-690;player.on=false;player.coyote=0;player.buf=0}
-  if(!keys.jump&&player.vy<-250)player.vy+=1800*dt;player.vy+=gravity*dt;
+  if(!keys.jump&&player.vy<-250)player.vy+=1800*dt;player.vy+=gravity*modeMods[difficulty].gravity*dt;
   player.x+=player.vx*dt;player.y+=player.vy*dt;
   if(player.x<24) {player.x=24;player.vx=0} if(player.x+player.w>976){player.x=976-player.w;player.vx=0}
   player.on=false;
-  for(const p of platforms){if(player.vy>=0&&player.x+player.w>p.x+4&&player.x<p.x+p.w-4&&player.y+player.h>=p.y&&player.y+player.h-p.vy*dt<=p.y+5){player.y=p.y-player.h;player.vy=0;player.on=true}}
+  for(const p of platforms){if(player.vy>=0&&player.x+player.w>p.x+4&&player.x<p.x+p.w-4&&player.y+player.h>=p.y&&player.y+player.h-player.vy*dt<=p.y+5){player.y=p.y-player.h;player.vy=0;player.on=true}}
   if(player.on)player.coyote=.1;else player.coyote-=dt;
   for(const t of thorns){if(rects(player,{x:t.x,y:t.y,w:t.w,h:t.h}))die()}
   for(let i=crystals.length-1;i>=0;i--){let c=crystals[i];if(Math.hypot(player.x+15-c.x,player.y+20-c.y)<38){crystals.splice(i,1);shake=4}}
-  if(player.y>worldH-210){finish();return}
+  stage=Math.min(50,Math.max(1,Math.floor((player.y-645)/((worldH-895)/50))+1));
+  if(player.y+player.h>=worldH-250){finish();return}
   player.trail.unshift({x:player.x+15,y:player.y+21});if(player.trail.length>12)player.trail.pop();
-  const target=Math.max(0,player.y-H*.38);cam+=(target-cam)*Math.min(1,dt*4);
+  const cameraTarget=Math.max(0,player.y-H*.38);cam+=(cameraTarget-cam)*Math.min(1,dt*4);
 }
 function polygon(x,y,w,h,color){ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x+w*.5,y);ctx.lineTo(x+w,y+h);ctx.lineTo(x,y+h);ctx.closePath();ctx.fill()}
 function draw(){
@@ -126,7 +150,7 @@ function draw(){
   if(player.alive){ctx.save();ctx.translate(player.x+player.w/2,player.y+player.h/2);ctx.rotate(player.vx*.0008);ctx.fillStyle='#f2efdc';ctx.fillRect(-15,-21,30,42);ctx.fillStyle='#ff604b';ctx.fillRect(-15,-21,30,8);ctx.fillStyle='#171827';ctx.fillRect(-8,-7,5,5);ctx.fillRect(4,-7,5,5);ctx.restore()}
   ctx.restore();
   ctx.restore();
-  document.getElementById('depth').textContent=Math.floor(Math.max(0,player.y-650)/10)+'m';document.getElementById('bar').style.height=Math.min(100,Math.max(0,(player.y-650)/(worldH-650)*100))+'%';
+  document.getElementById('depth').textContent=stage.toString().padStart(2,'0')+'/50';document.getElementById('tip').textContent=`STAGE ${stage} · ${difficulty.toUpperCase()} · HOLD → TO DESCEND`;document.getElementById('bar').style.height=Math.min(100,Math.max(0,(player.y-650)/(worldH-650)*100))+'%';
 }
 function loop(t){let dt=Math.min(.033,(t-last)/1000||0);last=t;update(dt);draw();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
